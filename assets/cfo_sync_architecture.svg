@@ -1,85 +1,4 @@
-import xml.etree.ElementTree as ET
-
-svg_dual_pc = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 375" width="100%" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
-  <defs>
-    <marker id="arr-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#d29922" />
-    </marker>
-    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#3fb950" />
-    </marker>
-    <linearGradient id="hdrGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#d29922" stop-opacity="0.22" />
-      <stop offset="50%" stop-color="#1f6feb" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#238636" stop-opacity="0.22" />
-    </linearGradient>
-    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#161b22" />
-      <stop offset="100%" stop-color="#21262d" />
-    </linearGradient>
-  </defs>
-
-  <rect width="100%" height="100%" fill="#0d1117" rx="12" />
-  <rect x="2" y="2" width="996" height="371" rx="11" fill="none" stroke="#30363d" stroke-width="2" />
-
-  <!-- Шапка -->
-  <rect x="24" y="18" width="952" height="56" rx="8" fill="url(#hdrGrad)" stroke="#30363d" stroke-width="1.5" />
-  <text x="500" y="42" fill="#f0f6fc" font-size="17" font-weight="bold" text-anchor="middle">Радиоканал между двумя ПК на базе ADALM-Pluto (800 МГц, BPSK)</text>
-  <text x="500" y="62" fill="#8b949e" font-size="11.5" text-anchor="middle">Два независимых ноутбука (Linux) | Подключение по USB | Панель Dear ImGui + ImPlot (120 FPS)</text>
-
-  <!-- ПК №1: Передатчик -->
-  <rect x="24" y="92" width="290" height="258" rx="10" fill="#161b22" stroke="#d29922" stroke-width="1.5" />
-  <text x="169" y="116" fill="#e3b341" font-size="13.5" font-weight="bold" text-anchor="middle">ПК №1 — ПЕРЕДАТЧИК (TX)</text>
-  <line x1="42" y1="126" x2="296" y2="126" stroke="#30363d" stroke-width="1" />
-
-  <rect x="40" y="140" width="258" height="70" rx="7" fill="url(#cardGrad)" stroke="#30363d" stroke-width="1.5" />
-  <text x="169" y="162" fill="#f0f6fc" font-size="12.5" font-weight="bold" text-anchor="middle">Программа TX (./build/gui)</text>
-  <text x="169" y="181" fill="#8b949e" font-size="11" text-anchor="middle">BPSK «Hello Pluto!» | SPS = 10</text>
-  <text x="169" y="199" fill="#e3b341" font-size="10.5" text-anchor="middle">Режим: TX | SOAPY_SDR_HAS_TIME</text>
-
-  <path d="M 169 210 L 169 240" stroke="#d29922" stroke-width="2" fill="none" marker-end="url(#arr-amber)" />
-  <text x="225" y="229" fill="#8b949e" font-size="10" text-anchor="middle">USB (uri: usb:)</text>
-
-  <rect x="40" y="246" width="258" height="86" rx="7" fill="#2d200b" stroke="#d29922" stroke-width="1.5" />
-  <text x="169" y="270" fill="#f0f6fc" font-size="13" font-weight="bold" text-anchor="middle">ADALM-Pluto №1 (TX)</text>
-  <text x="169" y="290" fill="#e3b341" font-size="11" text-anchor="middle">Fc = 800.000 МГц | Мощность: −15 дБ</text>
-  <text x="169" y="311" fill="#8b949e" font-size="10.5" text-anchor="middle">Опорный генератор f_t (±25 ppm)</text>
-
-  <!-- Радиоканал -->
-  <rect x="346" y="128" width="308" height="204" rx="10" fill="#0d1117" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="6,4" />
-  <text x="500" y="156" fill="#58a6ff" font-size="13.5" font-weight="bold" text-anchor="middle">РАДИОКАНАЛ (ЭФИР 800 МГц)</text>
-  <text x="500" y="176" fill="#8b949e" font-size="10.5" text-anchor="middle">Независимые кварцы → частотный сдвиг (CFO)</text>
-
-  <path d="M 374 226 Q 390 192 406 226 T 438 226 T 470 226 T 502 226 T 534 226 T 566 226 T 598 226 T 626 226" fill="none" stroke="#58a6ff" stroke-width="2.5" />
-  <line x1="370" y1="226" x2="630" y2="226" stroke="#30363d" stroke-width="1" stroke-dasharray="3,3" />
-
-  <rect x="368" y="254" width="264" height="58" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1" />
-  <text x="500" y="276" fill="#79c0ff" font-size="11.5" font-weight="bold" text-anchor="middle">Расстройка f₀ = f_t − f_r (до ~15 кГц)</text>
-  <text x="500" y="297" fill="#c9d1d9" font-size="11" text-anchor="middle">Набег фазы: exp(j · 2π · ε · n)</text>
-
-  <path d="M 298 289 L 338 289" stroke="#d29922" stroke-width="2.2" fill="none" marker-end="url(#arr-amber)" />
-  <path d="M 654 289 L 678 289" stroke="#3fb950" stroke-width="2.2" fill="none" marker-end="url(#arr-green)" />
-
-  <!-- ПК №2: Приёмник -->
-  <rect x="686" y="92" width="290" height="258" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5" />
-  <text x="831" y="116" fill="#7ee787" font-size="13.5" font-weight="bold" text-anchor="middle">ПК №2 — ПРИЁМНИК (RX)</text>
-  <line x1="704" y1="126" x2="958" y2="126" stroke="#30363d" stroke-width="1" />
-
-  <rect x="702" y="246" width="258" height="86" rx="7" fill="#0f291a" stroke="#3fb950" stroke-width="1.5" />
-  <text x="831" y="270" fill="#f0f6fc" font-size="13" font-weight="bold" text-anchor="middle">ADALM-Pluto №2 (RX)</text>
-  <text x="831" y="290" fill="#7ee787" font-size="11" text-anchor="middle">Fc = 800.000 МГц | Усиление: +35 дБ</text>
-  <text x="831" y="311" fill="#8b949e" font-size="10.5" text-anchor="middle">Опорный генератор f_r (Fs = 1 МГц)</text>
-
-  <path d="M 831 246 L 831 216" stroke="#3fb950" stroke-width="2" fill="none" marker-end="url(#arr-green)" />
-  <text x="888" y="235" fill="#8b949e" font-size="10" text-anchor="middle">USB (CS16 I/Q)</text>
-
-  <rect x="702" y="140" width="258" height="70" rx="7" fill="url(#cardGrad)" stroke="#58a6ff" stroke-width="1.5" />
-  <text x="831" y="162" fill="#79c0ff" font-size="12.5" font-weight="bold" text-anchor="middle">Программа RX + ЦОС</text>
-  <text x="831" y="181" fill="#c9d1d9" font-size="11" text-anchor="middle">Согласованный фильтр + Gardner CDR</text>
-  <text x="831" y="199" fill="#7ee787" font-size="10.5" text-anchor="middle">Далее: частотная синхронизация</text>
-</svg>'''
-
-svg_cfo_arch = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440" width="100%" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440" width="100%" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
   <defs>
     <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff" />
@@ -99,11 +18,11 @@ svg_cfo_arch = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440"
   <rect width="100%" height="100%" fill="#0d1117" rx="12" />
   <rect x="2" y="2" width="1016" height="436" rx="11" fill="none" stroke="#30363d" stroke-width="2" />
 
-  <!-- Заголовок -->
+  
   <text x="510" y="34" fill="#f0f6fc" font-size="16.5" font-weight="bold" text-anchor="middle">Архитектура частотной синхронизации по периодической преамбуле (CFO)</text>
   <text x="510" y="54" fill="#8b949e" font-size="11.5" text-anchor="middle">Две одинаковые половины преамбулы s[n] = s[n + N_t] → автокорреляция → компенсация сдвига фазы</text>
 
-  <!-- 1. Структура кадра -->
+  
   <rect x="28" y="72" width="964" height="96" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5" />
   <text x="46" y="94" fill="#e3b341" font-size="12.5" font-weight="bold">1. Структура кадра на передатчике TX (BuildBpskBuffer)</text>
 
@@ -127,10 +46,10 @@ svg_cfo_arch = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440"
   <text x="921" y="126" fill="#8b949e" font-size="11" font-weight="bold" text-anchor="middle">Пауза</text>
   <text x="921" y="142" fill="#6e7681" font-size="9.5" text-anchor="middle">След. пакет</text>
 
-  <!-- 2. Конвейер ЦОС на приёмнике -->
+  
   <text x="46" y="196" fill="#58a6ff" font-size="12.5" font-weight="bold">2. Конвейер обработки на приёмнике RX (C++ / gui.cpp)</text>
 
-  <!-- Блок 1: Вход -->
+  
   <rect x="28" y="210" width="156" height="76" rx="8" fill="url(#boxDark)" stroke="#58a6ff" stroke-width="1.5" />
   <text x="106" y="236" fill="#f0f6fc" font-size="12.5" font-weight="bold" text-anchor="middle">Вход RX y[n]</text>
   <text x="106" y="255" fill="#8b949e" font-size="10.5" text-anchor="middle">Кольцо BPSK</text>
@@ -138,27 +57,27 @@ svg_cfo_arch = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440"
 
   <path d="M 184 248 L 222 248" stroke="#58a6ff" stroke-width="2" fill="none" marker-end="url(#a-blue)" />
 
-  <!-- Блок 2: Детектор пакета -->
+  
   <rect x="230" y="210" width="176" height="76" rx="8" fill="url(#boxDark)" stroke="#58a6ff" stroke-width="1.5" />
   <text x="318" y="235" fill="#f0f6fc" font-size="12.5" font-weight="bold" text-anchor="middle">Детектор пакета</text>
   <text x="318" y="254" fill="#8b949e" font-size="10.5" text-anchor="middle">Порог мощности</text>
   <text x="318" y="272" fill="#79c0ff" font-size="10" text-anchor="middle">Поиск начала преамбулы</text>
 
-  <!-- Разветвление -->
+  
   <path d="M 406 248 L 538 248" stroke="#58a6ff" stroke-width="2" fill="none" marker-end="url(#a-blue)" />
   <path d="M 318 286 L 318 330" stroke="#a371f7" stroke-width="2" fill="none" marker-end="url(#a-purple)" />
 
-  <!-- Блок 3: Автокоррелятор -->
+  
   <rect x="184" y="338" width="406" height="78" rx="8" fill="#201530" stroke="#a371f7" stroke-width="1.6" />
   <text x="387" y="361" fill="#d2a8ff" font-size="12.5" font-weight="bold" text-anchor="middle">Автокоррелятор преамбулы (Оценка CFO)</text>
   <text x="387" y="381" fill="#f0f6fc" font-size="11.5" text-anchor="middle">R = Σ y[l + N_t] · y*[l]   (l = 0 ... N_t − 1)</text>
   <text x="387" y="401" fill="#a371f7" font-size="11" font-weight="bold" text-anchor="middle">ε̂ = arg(R) / (2π · N_t)    |    f̂₀ = ε̂ · Fs</text>
 
-  <!-- Стрелка оценки в компенсатор -->
+  
   <path d="M 590 376 L 638 376 L 638 294" stroke="#a371f7" stroke-width="2" fill="none" marker-end="url(#a-purple)" />
   <text x="676" y="356" fill="#d2a8ff" font-size="10.5" text-anchor="middle">оценка ε̂</text>
 
-  <!-- Блок 4: Компенсатор CFO -->
+  
   <rect x="546" y="210" width="184" height="76" rx="8" fill="url(#boxDark)" stroke="#a371f7" stroke-width="1.6" />
   <text x="638" y="235" fill="#f0f6fc" font-size="12.5" font-weight="bold" text-anchor="middle">Компенсатор CFO</text>
   <text x="638" y="254" fill="#d2a8ff" font-size="11" text-anchor="middle">ŷ[n] = y[n] · e^(−j2πε̂n)</text>
@@ -166,23 +85,17 @@ svg_cfo_arch = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 440"
 
   <path d="M 730 248 L 766 248" stroke="#3fb950" stroke-width="2" fill="none" marker-end="url(#a-green)" />
 
-  <!-- Блок 5: СФ + Гарднер + Декодер -->
+  
   <rect x="774" y="202" width="218" height="92" rx="8" fill="#0f291a" stroke="#3fb950" stroke-width="1.6" />
   <text x="883" y="226" fill="#7ee787" font-size="12.5" font-weight="bold" text-anchor="middle">СФ + Gardner CDR</text>
   <text x="883" y="246" fill="#f0f6fc" font-size="11" text-anchor="middle">2 точки BPSK (+A / −A)</text>
   <text x="883" y="264" fill="#8b949e" font-size="10.5" text-anchor="middle">Доводка фазы (петля Костаса)</text>
   <text x="883" y="282" fill="#7ee787" font-size="10.5" font-weight="bold" text-anchor="middle">→ Декодирование текста</text>
 
-  <!-- Блок телеметрии -->
+  
   <rect x="774" y="338" width="218" height="78" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
   <text x="883" y="361" fill="#79c0ff" font-size="12" font-weight="bold" text-anchor="middle">Телеметрия в ImGui</text>
   <text x="883" y="381" fill="#c9d1d9" font-size="10.5" text-anchor="middle">Сдвиг частоты: f̂₀ (Гц)</text>
   <text x="883" y="400" fill="#8b949e" font-size="10.5" text-anchor="middle">[✓] Компенсация CFO</text>
   <path d="M 590 392 L 766 392" stroke="#58a6ff" stroke-width="1.5" stroke-dasharray="4,3" fill="none" marker-end="url(#a-blue)" />
-</svg>'''
-
-for fname, content in [('dual_pc_stand.svg', svg_dual_pc), ('cfo_sync_architecture.svg', svg_cfo_arch)]:
-    root = ET.fromstring(content)
-    with open(fname, 'w', encoding='utf-8') as f:
-        f.write(content)
-    print(f"Created {fname} — valid XML ({len(list(root.iter()))} elements)")
+</svg>
