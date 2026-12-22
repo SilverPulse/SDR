@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 510" width="100%" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">
+  <defs>
+    <marker id="p-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#58a6ff" />
+    </marker>
+    <marker id="p-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#a371f7" />
+    </marker>
+    <marker id="p-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#3fb950" />
+    </marker>
+    <marker id="p-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#d29922" />
+    </marker>
+    <linearGradient id="pHdr" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#d29922" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#1f6feb" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#238636" stop-opacity="0.22" />
+    </linearGradient>
+    <linearGradient id="pCard" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#161b22" />
+      <stop offset="100%" stop-color="#21262d" />
+    </linearGradient>
+  </defs>
+
+  <rect width="100%" height="100%" fill="#0d1117" rx="12" />
+  <rect x="2" y="2" width="1056" height="506" rx="11" fill="none" stroke="#30363d" stroke-width="2" />
+
+  
+  <rect x="24" y="16" width="1012" height="54" rx="8" fill="url(#pHdr)" stroke="#30363d" stroke-width="1.5" />
+  <text x="530" y="39" fill="#f0f6fc" font-size="16" font-weight="bold" text-anchor="middle">План протокола передачи текста, файлов и изображений (теория, без кода в репо)</text>
+  <text x="530" y="58" fill="#8b949e" font-size="11" text-anchor="middle">Канальный уровень поверх готового BPSK-тракта (CFO + Gardner CDR + Costas Loop) | Снятие инверсии 180° и CRC</text>
+
+  
+  <rect x="24" y="84" width="1012" height="122" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.5" />
+  <text x="42" y="106" fill="#e3b341" font-size="12.2" font-weight="bold">1. Предлагаемый формат кадра (MTU = 1920: 9 Б заголовки и CRC, 7–11 Б полезных данных на пакет)</text>
+
+  <rect x="42" y="120" width="132" height="56" rx="5" fill="#2d1e40" stroke="#a371f7" stroke-width="1.5" />
+  <text x="108" y="143" fill="#d2a8ff" font-size="10.8" font-weight="bold" text-anchor="middle">Преамбула</text>
+  <text x="108" y="161" fill="#a371f7" font-size="9.5" text-anchor="middle">01010101 (1 байт)</text>
+
+  <rect x="180" y="120" width="144" height="56" rx="5" fill="#2d200b" stroke="#d29922" stroke-width="1.5" />
+  <text x="252" y="143" fill="#e3b341" font-size="10.8" font-weight="bold" text-anchor="middle">Sync Word</text>
+  <text x="252" y="161" fill="#d29922" font-size="9.5" text-anchor="middle">напр. 0xD391 (2 Б)</text>
+
+  <rect x="330" y="120" width="90" height="56" rx="5" fill="#142338" stroke="#58a6ff" stroke-width="1.4" />
+  <text x="375" y="143" fill="#79c0ff" font-size="10.5" font-weight="bold" text-anchor="middle">Type</text>
+  <text x="375" y="161" fill="#8b949e" font-size="9.2" text-anchor="middle">TXT/FILE/IMG</text>
+
+  <rect x="426" y="120" width="110" height="56" rx="5" fill="#142338" stroke="#58a6ff" stroke-width="1.4" />
+  <text x="481" y="143" fill="#79c0ff" font-size="10.5" font-weight="bold" text-anchor="middle">Seq / Total</text>
+  <text x="481" y="161" fill="#8b949e" font-size="9.2" text-anchor="middle">номер (2 Б)</text>
+
+  <rect x="542" y="120" width="76" height="56" rx="5" fill="#142338" stroke="#58a6ff" stroke-width="1.4" />
+  <text x="580" y="143" fill="#79c0ff" font-size="10.5" font-weight="bold" text-anchor="middle">Len</text>
+  <text x="580" y="161" fill="#8b949e" font-size="9.2" text-anchor="middle">1 байт</text>
+
+  <rect x="624" y="120" width="218" height="56" rx="5" fill="#0f291a" stroke="#3fb950" stroke-width="1.5" />
+  <text x="733" y="143" fill="#7ee787" font-size="11" font-weight="bold" text-anchor="middle">Payload (полезные байты)</text>
+  <text x="733" y="161" fill="#8b949e" font-size="9.5" text-anchor="middle">кусок текста, файла или JPEG</text>
+
+  <rect x="848" y="120" width="102" height="56" rx="5" fill="#2f181a" stroke="#f85149" stroke-width="1.4" />
+  <text x="899" y="143" fill="#ff7b72" font-size="10.8" font-weight="bold" text-anchor="middle">CRC-16</text>
+  <text x="899" y="161" fill="#8b949e" font-size="9.5" text-anchor="middle">2 байта</text>
+
+  <rect x="956" y="120" width="64" height="56" rx="5" fill="#21262d" stroke="#484f58" stroke-width="1.2" />
+  <text x="988" y="143" fill="#c9d1d9" font-size="10" font-weight="bold" text-anchor="middle">Нули</text>
+  <text x="988" y="161" fill="#6e7681" font-size="9" text-anchor="middle">пауза</text>
+
+  <text x="108" y="193" fill="#a371f7" font-size="9.5" text-anchor="middle">оценка CFO</text>
+  <text x="252" y="193" fill="#e3b341" font-size="9.5" text-anchor="middle">старт кадра и знак 0°/180°</text>
+  <text x="481" y="193" fill="#79c0ff" font-size="9.5" text-anchor="middle">порядок сборки фрагментов</text>
+  <text x="899" y="193" fill="#ff7b72" font-size="9.5" text-anchor="middle">отброс битых пакетов</text>
+
+  
+  <text x="42" y="232" fill="#e3b341" font-size="12" font-weight="bold">2. Подготовка данных на TX (от файла до радиосигнала)</text>
+
+  <rect x="24" y="244" width="212" height="72" rx="8" fill="url(#pCard)" stroke="#d29922" stroke-width="1.4" />
+  <text x="130" y="267" fill="#f0f6fc" font-size="11.5" font-weight="bold" text-anchor="middle">Источник данных</text>
+  <text x="130" y="285" fill="#c9d1d9" font-size="10" text-anchor="middle">UTF-8 текст / бинарный файл</text>
+  <text x="130" y="302" fill="#8b949e" font-size="9.5" text-anchor="middle">или сжатое фото (JPEG / PNG)</text>
+
+  <path d="M 236 280 L 270 280" stroke="#d29922" stroke-width="2" fill="none" marker-end="url(#p-amber)" />
+
+  <rect x="278" y="244" width="234" height="72" rx="8" fill="url(#pCard)" stroke="#58a6ff" stroke-width="1.4" />
+  <text x="395" y="267" fill="#f0f6fc" font-size="11.5" font-weight="bold" text-anchor="middle">Нарезка на фрагменты</text>
+  <text x="395" y="285" fill="#c9d1d9" font-size="10" text-anchor="middle">чтение байтов, добавление Seq</text>
+  <text x="395" y="302" fill="#8b949e" font-size="9.5" text-anchor="middle">метаданные: имя, размер, SHA-256</text>
+
+  <path d="M 512 280 L 546 280" stroke="#58a6ff" stroke-width="2" fill="none" marker-end="url(#p-blue)" />
+
+  <rect x="554" y="244" width="228" height="72" rx="8" fill="url(#pCard)" stroke="#f85149" stroke-width="1.4" />
+  <text x="668" y="267" fill="#f0f6fc" font-size="11.5" font-weight="bold" text-anchor="middle">Сборка кадра и CRC</text>
+  <text x="668" y="285" fill="#c9d1d9" font-size="10" text-anchor="middle">расчёт CRC-16, склейка заголовка</text>
+  <text x="668" y="302" fill="#8b949e" font-size="9.5" text-anchor="middle">по желанию: FEC (Хэмминг / RS)</text>
+
+  <path d="M 782 280 L 816 280" stroke="#3fb950" stroke-width="2" fill="none" marker-end="url(#p-green)" />
+
+  <rect x="824" y="244" width="212" height="72" rx="8" fill="#0f291a" stroke="#3fb950" stroke-width="1.4" />
+  <text x="930" y="267" fill="#7ee787" font-size="11.5" font-weight="bold" text-anchor="middle">Модуляция BPSK (готово)</text>
+  <text x="930" y="285" fill="#c9d1d9" font-size="10" text-anchor="middle">преамбула + биты × SPS = 10</text>
+  <text x="930" y="302" fill="#8b949e" font-size="9.5" text-anchor="middle">передача через ADALM-Pluto</text>
+
+  
+  <text x="42" y="346" fill="#3fb950" font-size="12" font-weight="bold">3. Обратная сборка на RX (после выхода sym_I, sym_Q из петли Костаса)</text>
+
+  <rect x="24" y="358" width="204" height="72" rx="8" fill="#0f291a" stroke="#3fb950" stroke-width="1.4" />
+  <text x="126" y="381" fill="#7ee787" font-size="11.5" font-weight="bold" text-anchor="middle">Демаппинг (план кода)</text>
+  <text x="126" y="399" fill="#f0f6fc" font-size="10" text-anchor="middle">sym_I ≥ 0 → 0, sym_I &lt; 0 → 1</text>
+  <text x="126" y="416" fill="#8b949e" font-size="9.5" text-anchor="middle">выделение пачек между паузами</text>
+
+  <path d="M 228 394 L 258 394" stroke="#3fb950" stroke-width="2" fill="none" marker-end="url(#p-green)" />
+
+  <rect x="266" y="358" width="234" height="72" rx="8" fill="#201530" stroke="#a371f7" stroke-width="1.4" />
+  <text x="383" y="381" fill="#d2a8ff" font-size="11.5" font-weight="bold" text-anchor="middle">Поиск Sync Word и 180°</text>
+  <text x="383" y="399" fill="#c9d1d9" font-size="10" text-anchor="middle">совпал Sync → биты прямые</text>
+  <text x="383" y="416" fill="#a371f7" font-size="9.5" text-anchor="middle">совпал ~Sync → инверсия (XOR 1)</text>
+
+  <path d="M 500 394 L 530 394" stroke="#a371f7" stroke-width="2" fill="none" marker-end="url(#p-purple)" />
+
+  <rect x="538" y="358" width="234" height="72" rx="8" fill="#2f181a" stroke="#f85149" stroke-width="1.4" />
+  <text x="655" y="381" fill="#ff7b72" font-size="11.5" font-weight="bold" text-anchor="middle">Проверка CRC и дублей</text>
+  <text x="655" y="399" fill="#c9d1d9" font-size="10" text-anchor="middle">CRC ок → сохранить по Seq</text>
+  <text x="655" y="416" fill="#8b949e" font-size="9.5" text-anchor="middle">CRC ошибка → отбросить/повтор</text>
+
+  <path d="M 772 394 L 802 394" stroke="#58a6ff" stroke-width="2" fill="none" marker-end="url(#p-blue)" />
+
+  <rect x="810" y="358" width="226" height="72" rx="8" fill="url(#pCard)" stroke="#58a6ff" stroke-width="1.4" />
+  <text x="923" y="381" fill="#79c0ff" font-size="11.5" font-weight="bold" text-anchor="middle">Сборка и вывод результата</text>
+  <text x="923" y="399" fill="#c9d1d9" font-size="10" text-anchor="middle">текст → лог ImGui</text>
+  <text x="923" y="416" fill="#8b949e" font-size="9.5" text-anchor="middle">файл / фото → запись на диск</text>
+
+  
+  <rect x="24" y="446" width="1012" height="48" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <text x="530" y="467" fill="#c9d1d9" font-size="10.4" text-anchor="middle">Оценка скорости (Fs = 1 МГц, SPS = 10 → 100 кбит/с на физическом уровне; MTU = 1920, период 1.92 мс → 29–46 кбит/с данных)</text>
+  <text x="530" y="484" fill="#8b949e" font-size="9.8" text-anchor="middle">Файл 100 КБ: ~28 с при 7 Б/пакет (или ~18 с при 11 Б/пакет); при MTU = 8192 и 87 Б/пакет → ~85 кбит/с (~10 с без повторов)</text>
+</svg>
