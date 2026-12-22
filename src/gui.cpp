@@ -27,6 +27,12 @@ constexpr int WATERFALL_ROWS = 120;
 constexpr int WATERFALL_COLS = 250;
 constexpr double SAMPLE_RATE = 1e6;
 constexpr float BASE_STEP_AT_2X = 15.0f;
+constexpr double PI = 3.14159265358979323846;
+
+// Параметры периодической преамбулы (лекция №8):
+// N_t = 20 отсчетов (2 символа при SPS = 10) -> диапазон захвата +-Fs/(2*N_t) = +-25 кГц
+constexpr int CFO_PREAMBLE_NT = 20;
+constexpr int CFO_PREAMBLE_REPS = 4; // 4 периода = 80 отсчетов (8 символов)
 
 static std::mutex log_mutex;
 static std::deque<std::string> debug_log;
@@ -62,36 +68,51 @@ static std::vector<float> live_I(VIEW_SAMPLES, 0.0f);
 static std::vector<float> live_Q(VIEW_SAMPLES, 0.0f);
 static std::atomic<bool> has_new_live_frame{false};
 
+static void WriteBpskSymbol(std::vector<int16_t>& buff, size_t& sample_idx, size_t max_samples,
+                            int bit, bool apply_tx_conv) {
+    int16_t amp = (bit == 0) ? 1500 : -1500;
+    if (apply_tx_conv) {
+        for (int s = 0; s < SPS && sample_idx < max_samples; ++s, ++sample_idx) {
+            buff[2 * sample_idx]     = (int16_t)(amp << 4);
+            buff[2 * sample_idx + 1] = 0;
+        }
+    } else {
+        if (sample_idx < max_samples) {
+            buff[2 * sample_idx]     = (int16_t)(amp << 4);
+            buff[2 * sample_idx + 1] = 0;
+            sample_idx++;
+        }
+        for (int s = 1; s < SPS && sample_idx < max_samples; ++s, ++sample_idx) {
+            buff[2 * sample_idx]     = 0;
+            buff[2 * sample_idx + 1] = 0;
+        }
+    }
+}
+
 static std::vector<int16_t> BuildBpskBuffer(const std::string& msg, size_t mtu, bool apply_tx_conv) {
     std::vector<int16_t> buff(2 * mtu, 0);
     buff[0] = (int16_t)0xffff; buff[1] = (int16_t)0xffff;
     buff[10] = (int16_t)0xffff; buff[11] = (int16_t)0xffff;
 
-    size_t max_bits = (mtu / 2 - 6) / SPS;
+    // Оставляем минимум 600 нулевых отсчетов в конце буфера как защитную паузу тишины
+    size_t max_active_samples = (mtu > 600) ? (mtu - 600) : (mtu / 2);
+    size_t sample_idx = 6;
+
+    // 1. Периодическая преамбула: 4 одинаковых периода по 2 символа [0, 1] -> N_t = 20 отсчетов
+    for (int rep = 0; rep < CFO_PREAMBLE_REPS; ++rep) {
+        WriteBpskSymbol(buff, sample_idx, max_active_samples, 0, apply_tx_conv);
+        WriteBpskSymbol(buff, sample_idx, max_active_samples, 1, apply_tx_conv);
+    }
+
+    // 2. Полезная нагрузка (ASCII-сообщение)
+    size_t avail_samples = (max_active_samples > sample_idx) ? (max_active_samples - sample_idx) : 0;
+    size_t max_bits = avail_samples / SPS;
     size_t n_bits = std::min(msg.size() * 8, max_bits);
 
-    size_t sample_idx = 6;
     for (size_t b = 0; b < n_bits; ++b) {
         char c = msg[b / 8];
         int bit = (c >> (7 - (b % 8))) & 1;
-        int16_t amp = (bit == 0) ? 1500 : -1500;
-
-        if (apply_tx_conv) {
-            for (int s = 0; s < SPS && sample_idx < mtu / 2; ++s, ++sample_idx) {
-                buff[2 * sample_idx]     = (int16_t)(amp << 4);
-                buff[2 * sample_idx + 1] = 0;
-            }
-        } else {
-            if (sample_idx < mtu / 2) {
-                buff[2 * sample_idx]     = (int16_t)(amp << 4);
-                buff[2 * sample_idx + 1] = 0;
-                sample_idx++;
-            }
-            for (int s = 1; s < SPS && sample_idx < mtu / 2; ++s, ++sample_idx) {
-                buff[2 * sample_idx]     = 0;
-                buff[2 * sample_idx + 1] = 0;
-            }
-        }
+        WriteBpskSymbol(buff, sample_idx, max_active_samples, bit, apply_tx_conv);
     }
     return buff;
 }
@@ -247,6 +268,152 @@ static void SdrWorkerThread() {
     }
 }
 
+struct CfoSyncTelemetry {
+    double eps_hat = 0.0;
+    double freq_offset_hz = 0.0;
+    int packets_found = 0;
+    bool is_locked = false;
+};
+
+// Искусственный частотный сдвиг для Теста №1 (валидация оценки CFO)
+static void ApplySyntheticCfo(const std::vector<float>& in_I, const std::vector<float>& in_Q,
+                              std::vector<float>& out_I, std::vector<float>& out_Q,
+                              double shift_hz) {
+    size_t n = in_I.size();
+    out_I.resize(n);
+    out_Q.resize(n);
+    if (std::abs(shift_hz) < 1e-3) {
+        out_I = in_I;
+        out_Q = in_Q;
+        return;
+    }
+    double step = 2.0 * PI * (shift_hz / SAMPLE_RATE);
+    for (size_t i = 0; i < n; ++i) {
+        double ang = step * (double)i;
+        float c = (float)std::cos(ang);
+        float s = (float)std::sin(ang);
+        out_I[i] = in_I[i] * c - in_Q[i] * s;
+        out_Q[i] = in_I[i] * s + in_Q[i] * c;
+    }
+}
+
+// Оценка и компенсация CFO по периодической преамбуле (Лекция №8):
+// eps_hat = arg( sum( y[l + N_t] * y*[l] ) ) / (2 * pi * N_t)
+// y_hat[n] = y[n] * exp(-j * 2 * pi * eps_hat * n)
+static CfoSyncTelemetry EstimateAndCompensateCFO(const std::vector<float>& in_I,
+                                                 const std::vector<float>& in_Q,
+                                                 std::vector<float>& out_I,
+                                                 std::vector<float>& out_Q,
+                                                 bool apply_compensation) {
+    CfoSyncTelemetry tel;
+    int n = (int)in_I.size();
+    out_I = in_I;
+    out_Q = in_Q;
+    if (n < 200) return tel;
+
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float m = std::sqrt(in_I[i] * in_I[i] + in_Q[i] * in_Q[i]);
+        if (m > peak) peak = m;
+    }
+    if (peak < 30.0f) return tel;
+
+    float high_thresh = peak * 0.40f;
+    float low_thresh  = peak * 0.20f;
+    const int preamble_len = CFO_PREAMBLE_NT * CFO_PREAMBLE_REPS; // 80 отсчетов
+    const int edge_guard = 6;
+    const int corr_len = preamble_len - CFO_PREAMBLE_NT - 2 * edge_guard; // 48 пар отсчетов
+
+    double R_re = 0.0;
+    double R_im = 0.0;
+    int silence_cnt = 0;
+
+    for (int i = 0; i < n - preamble_len; ++i) {
+        float m = std::sqrt(in_I[i] * in_I[i] + in_Q[i] * in_Q[i]);
+        if (m < low_thresh) {
+            silence_cnt++;
+        } else if (m >= high_thresh && silence_cnt >= 120) {
+            // Найден фронт начала нового пакета после защитной паузы
+            int start = i + edge_guard;
+            for (int l = 0; l < corr_len; ++l) {
+                float i1 = in_I[start + l];
+                float q1 = in_Q[start + l];
+                float i2 = in_I[start + l + CFO_PREAMBLE_NT];
+                float q2 = in_Q[start + l + CFO_PREAMBLE_NT];
+                // y[l + N_t] * conj(y[l])
+                R_re += (double)(i2 * i1 + q2 * q1);
+                R_im += (double)(q2 * i1 - i2 * q1);
+            }
+            tel.packets_found++;
+            silence_cnt = 0;
+            i += preamble_len; // Пропускаем преамбулу, чтобы не считать её повторно
+        } else if (m >= high_thresh) {
+            silence_cnt = 0;
+        }
+    }
+
+    static double smooth_eps = 0.0;
+    static bool has_smooth = false;
+
+    if (tel.packets_found > 0 && (R_re * R_re + R_im * R_im) > 1e-6) {
+        double angle = std::atan2(R_im, R_re);
+        double raw_eps = angle / (2.0 * PI * (double)CFO_PREAMBLE_NT);
+
+        // Быстрая реакция при скачке частоты > 500 Гц, иначе легкое сглаживание шума
+        if (!has_smooth || std::abs((raw_eps - smooth_eps) * SAMPLE_RATE) > 500.0) {
+            smooth_eps = raw_eps;
+            has_smooth = true;
+        } else {
+            smooth_eps = 0.40 * raw_eps + 0.60 * smooth_eps;
+        }
+
+        tel.eps_hat = smooth_eps;
+        tel.freq_offset_hz = smooth_eps * SAMPLE_RATE;
+        tel.is_locked = true;
+    } else if (has_smooth) {
+        tel.eps_hat = smooth_eps;
+        tel.freq_offset_hz = smooth_eps * SAMPLE_RATE;
+    }
+
+    if (apply_compensation && tel.is_locked) {
+        // 1. Компенсация линейного набега частоты: y_hat[n] = y[n] * exp(-j * 2 * pi * eps_hat * n)
+        double step = -2.0 * PI * tel.eps_hat;
+        for (int i = 0; i < n; ++i) {
+            double ang = step * (double)i;
+            float c = (float)std::cos(ang);
+            float s = (float)std::sin(ang);
+            float vi = in_I[i];
+            float vq = in_Q[i];
+            out_I[i] = vi * c - vq * s;
+            out_Q[i] = vi * s + vq * c;
+        }
+
+        // 2. Выравнивание постоянной начальной фазы BPSK на действительную ось I (убирает остаточный поворот)
+        double sq_re = 0.0, sq_im = 0.0;
+        float thresh_sq = high_thresh * high_thresh;
+        for (int i = 0; i < n; ++i) {
+            float vi = out_I[i], vq = out_Q[i];
+            if (vi * vi + vq * vq > thresh_sq) {
+                sq_re += (double)(vi * vi - vq * vq);
+                sq_im += (double)(2.0f * vi * vq);
+            }
+        }
+        if (sq_re * sq_re + sq_im * sq_im > 1e-6) {
+            double theta0 = 0.5 * std::atan2(sq_im, sq_re);
+            float c0 = (float)std::cos(-theta0);
+            float s0 = (float)std::sin(-theta0);
+            for (int i = 0; i < n; ++i) {
+                float vi = out_I[i];
+                float vq = out_Q[i];
+                out_I[i] = vi * c0 - vq * s0;
+                out_Q[i] = vi * s0 + vq * c0;
+            }
+        }
+    }
+
+    return tel;
+}
+
 static void ApplyMatchedFilter(const std::vector<float>& in_I, const std::vector<float>& in_Q,
                                std::vector<float>& out_I, std::vector<float>& out_Q, int sps) {
     size_t n = in_I.size();
@@ -352,6 +519,75 @@ static GardnerSyncTelemetry RunGardnerSymbolSync(const std::vector<float>& proc_
     return tel;
 }
 
+struct CostasLoopTelemetry {
+    float phase_deg = 0.0f;
+    float mean_phase_err = 0.0f;
+    bool is_locked = false;
+};
+
+static CostasLoopTelemetry RunCostasLoopBpsk(std::vector<float>& sym_I,
+                                             std::vector<float>& sym_Q,
+                                             bool enable) {
+    CostasLoopTelemetry tel;
+    int n = (int)sym_I.size();
+    if (!enable || n < 8) return tel;
+
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float m = std::sqrt(sym_I[i] * sym_I[i] + sym_Q[i] * sym_Q[i]);
+        if (m > peak) peak = m;
+    }
+    if (peak < 15.0f) return tel;
+
+    float power_gate = (peak * 0.25f) * (peak * 0.25f);
+
+    const float Kp = 0.20f;
+    const float Ki = 0.015f;
+    static float phase = 0.0f;
+    static float freq = 0.0f;
+
+    double err_acc = 0.0;
+    int active = 0;
+
+    for (int i = 0; i < n; ++i) {
+        float vi = sym_I[i];
+        float vq = sym_Q[i];
+
+        float c = std::cos(phase);
+        float s = std::sin(phase);
+
+        float rot_i =  vi * c + vq * s;
+        float rot_q = -vi * s + vq * c;
+
+        sym_I[i] = rot_i;
+        sym_Q[i] = rot_q;
+
+        float p = rot_i * rot_i + rot_q * rot_q;
+        if (p > power_gate) {
+            float mag = std::sqrt(p);
+            float sign_i = (rot_i >= 0.0f) ? 1.0f : -1.0f;
+            float err = std::clamp((sign_i * rot_q) / (mag + 1e-6f), -1.0f, 1.0f);
+
+            freq = std::clamp(freq + Ki * err, -0.35f, 0.35f);
+            phase += freq + Kp * err;
+
+            err_acc += std::abs(err);
+            active++;
+        } else {
+            // В паузе между пакетами не замораживаем фазу, а ведём её по накопленной частоте
+            phase += freq;
+        }
+
+        if (phase > (float)PI)  phase -= 2.0f * (float)PI;
+        if (phase < -(float)PI) phase += 2.0f * (float)PI;
+    }
+
+    tel.phase_deg = phase * (180.0f / (float)PI);
+    tel.mean_phase_err = (active > 0) ? (float)(err_acc / active) : 0.0f;
+    tel.is_locked = (active > 10 && tel.mean_phase_err < 0.20f);
+    return tel;
+}
+
 static void RebuildWaterfallFromPcm(const std::vector<int16_t>& pcm_data, int current_offset,
                                     float gain_lin, float wf_max_scale, float wf_gamma,
                                     std::vector<float>& waterfall_grid) {
@@ -397,7 +633,7 @@ static void DrawPolarGrid(float max_r) {
         float r = radii[r_idx];
         std::vector<float> cx(segments + 1), cy(segments + 1);
         for (int i = 0; i <= segments; ++i) {
-            float theta = 2.0f * 3.14159265f * (float)i / (float)segments;
+            float theta = 2.0f * (float)PI * (float)i / (float)segments;
             cx[i] = r * std::cos(theta);
             cy[i] = r * std::sin(theta);
         }
@@ -517,12 +753,14 @@ int main(int argc, char* argv[]) {
     std::thread sdr_thread(SdrWorkerThread);
     sdr_thread.detach();
 
-    AddLog("[СИСТЕМА] Готово. По умолчанию выбран живой эфир SDR.");
+    AddLog("[СИСТЕМА] Готово. Частотная синхронизация CFO включена по умолчанию.");
 
     std::vector<int16_t> pcm_data;
     bool use_pcm_file = false;
 
     std::vector<float> time_I(VIEW_SAMPLES, 0.0f), time_Q(VIEW_SAMPLES, 0.0f), time_Mag(VIEW_SAMPLES, 0.0f);
+    std::vector<float> shifted_I(VIEW_SAMPLES, 0.0f), shifted_Q(VIEW_SAMPLES, 0.0f);
+    std::vector<float> cfo_I(VIEW_SAMPLES, 0.0f), cfo_Q(VIEW_SAMPLES, 0.0f);
     std::vector<float> proc_I(VIEW_SAMPLES, 0.0f), proc_Q(VIEW_SAMPLES, 0.0f);
     std::vector<float> sym_I, sym_Q;
     std::vector<float> waterfall_grid(WATERFALL_ROWS * WATERFALL_COLS, 0.0f);
@@ -533,6 +771,9 @@ int main(int argc, char* argv[]) {
     float tx_power_db = -15.0f;
     int manual_strobe_phase = 4;
     bool auto_symbol_sync = true;
+    bool enable_cfo_sync = true;   // Включено по умолчанию!
+    bool enable_costas_loop = true;
+    float synthetic_cfo_hz = 0.0f; // Для теста №1 (искусственный сдвиг частоты)
     bool use_rx_matched_filter = true;
     bool use_tx_conv_filter = true;
     bool pause_stream = false;
@@ -561,6 +802,9 @@ int main(int argc, char* argv[]) {
     float peak_mag = 0.0f;
     float mean_power_db = -120.0f;
     GardnerSyncTelemetry sync_tel;
+    CfoSyncTelemetry cfo_tel;
+    CostasLoopTelemetry costas_tel;
+
 
     bool running = true;
     while (running) {
@@ -778,7 +1022,7 @@ int main(int argc, char* argv[]) {
         }
 
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "ЦОС И СИМВОЛЬНАЯ СИНХРОНИЗАЦИЯ");
+        ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "ЦОС, ЧАСТОТНАЯ И СИМВОЛЬНАЯ СИНХРОНИЗАЦИЯ");
         ImGui::Separator();
 
         if (ImGui::Checkbox("Формирующий фильтр TX (Свертка TX)", &use_tx_conv_filter)) {
@@ -786,14 +1030,34 @@ int main(int argc, char* argv[]) {
             g_ctrl.tx_rebuild_dirty.store(true);
         }
         ImGui::Checkbox("Согласованный фильтр RX (Свертка RX)", &use_rx_matched_filter);
+
+        // --- Блок частотной синхронизации (CFO) ---
+        if (ImGui::Checkbox("Частотная синхронизация (CFO)", &enable_cfo_sync)) {
+            AddLog(enable_cfo_sync ? "[CFO] Компенсация частоты включена." : "[CFO] Компенсация частоты отключена.");
+        }
+        ImGui::TextColored(cfo_tel.is_locked ? ImVec4(0.25f, 0.90f, 0.45f, 1.0f) : ImVec4(0.85f, 0.70f, 0.25f, 1.0f),
+                           "CFO: %s | f0: %+.1f Гц | eps: %+.5f (пак: %d)",
+                           cfo_tel.is_locked ? "ЗАХВАТ" : "ПОИСК",
+                           cfo_tel.freq_offset_hz, cfo_tel.eps_hat, cfo_tel.packets_found);
+
+        ImGui::SetNextItemWidth(220);
+        SliderFloatDoubleClick("Тест CFO (Гц)", &synthetic_cfo_hz, -20000.0f, 20000.0f, "%+.0f Гц");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0 Гц")) synthetic_cfo_hz = 0.0f;
+
         ImGui::Checkbox("Авто-синхронизация (Gardner CDR)", &auto_symbol_sync);
         SliderIntDoubleClick("Ручная фаза (0..9)", &manual_strobe_phase, 0, SPS - 1);
 
-        if (auto_symbol_sync) {
-            ImGui::TextColored(sync_tel.is_locked ? ImVec4(0.25f, 0.90f, 0.45f, 1.0f) : ImVec4(0.85f, 0.70f, 0.25f, 1.0f),
-                               "Статус CDR: %s | Фаза: %.2f | Ошибка: %.3f",
-                               sync_tel.is_locked ? "ЗАХВАТ" : "ПОИСК", sync_tel.locked_phase, sync_tel.mean_ted_error);
+        if (ImGui::Checkbox("Петля Костаса (Costas Loop)", &enable_costas_loop)) {
+        AddLog(enable_costas_loop ? "[COSTAS] Петля Костаса включена." : "[COSTAS] Петля Костаса отключена.");
         }
+        if (enable_costas_loop) {
+            ImGui::TextColored(costas_tel.is_locked ? ImVec4(0.25f, 0.90f, 0.45f, 1.0f) : ImVec4(0.85f, 0.70f, 0.25f, 1.0f),
+                               "Costas: %s | Фаза: %+.1f° | Ош: %.3f",
+                               costas_tel.is_locked ? "ЗАХВАТ" : "ПОИСК",
+                               costas_tel.phase_deg, costas_tel.mean_phase_err);
+        }
+
 
         ImGui::Spacing();
         ImGui::TextColored(ImVec4(0.45f, 0.80f, 1.0f, 1.0f), "НАСТРОЙКИ ВОДОПАДА (WATERFALL)");
@@ -855,25 +1119,34 @@ int main(int argc, char* argv[]) {
             }
         }
 
+        // 1. Применяем искусственный сдвиг (если задан ползунком "Тест CFO")
+        ApplySyntheticCfo(time_I, time_Q, shifted_I, shifted_Q, (double)synthetic_cfo_hz);
+
+        // 2. Оценка и компенсация CFO по периодической преамбуле (до согласованного фильтра)
+        cfo_tel = EstimateAndCompensateCFO(shifted_I, shifted_Q, cfo_I, cfo_Q, enable_cfo_sync);
+
+        // 3. Телеметрия уровня сигнала (модуль |z| не меняется при вращении фазы)
         float max_m = 0.0f;
         double sum_sq = 0.0;
         for (int i = 0; i < VIEW_SAMPLES; ++i) {
-            float m = std::sqrt(time_I[i] * time_I[i] + time_Q[i] * time_Q[i]);
+            float m = std::sqrt(cfo_I[i] * cfo_I[i] + cfo_Q[i] * cfo_Q[i]);
             time_Mag[i] = m;
             if (m > max_m) max_m = m;
-            sum_sq += (double)(time_I[i] * time_I[i] + time_Q[i] * time_Q[i]);
+            sum_sq += (double)(cfo_I[i] * cfo_I[i] + cfo_Q[i] * cfo_Q[i]);
         }
         peak_mag = max_m;
         double rms = std::sqrt(sum_sq / VIEW_SAMPLES);
         mean_power_db = 20.0f * std::log10((float)(rms / 2048.0 + 1e-6));
 
+        // 4. Согласованный фильтр RX
         if (use_rx_matched_filter) {
-            ApplyMatchedFilter(time_I, time_Q, proc_I, proc_Q, SPS);
+            ApplyMatchedFilter(cfo_I, cfo_Q, proc_I, proc_Q, SPS);
         } else {
-            proc_I = time_I;
-            proc_Q = time_Q;
+            proc_I = cfo_I;
+            proc_Q = cfo_Q;
         }
 
+        // 5. Посимвольная синхронизация Гарднера
         if (auto_symbol_sync) {
             sync_tel = RunGardnerSymbolSync(proc_I, proc_Q, sym_I, sym_Q, SPS);
         } else {
@@ -886,6 +1159,9 @@ int main(int argc, char* argv[]) {
             sync_tel.is_locked = false;
             sync_tel.locked_phase = (float)manual_strobe_phase;
         }
+
+        // 6. Тонкая фазовая доводка (петля Костаса)
+        costas_tel = RunCostasLoopBpsk(sym_I, sym_Q, enable_costas_loop);
 
         if (frame_updated && !pause_stream && !user_scrubbed) {
             for (int r = WATERFALL_ROWS - 1; r > 0; --r) {
@@ -914,8 +1190,8 @@ int main(int argc, char* argv[]) {
             ImPlotSpec spec_q; spec_q.LineColor = ImVec4(0.95f, 0.25f, 0.25f, 1.0f);
             ImPlotSpec spec_m; spec_m.LineColor = ImVec4(0.20f, 0.85f, 0.40f, 1.0f);
 
-            ImPlot::PlotLine("I (Синфазный)", time_I.data(), VIEW_SAMPLES, 1.0, 0.0, spec_i);
-            ImPlot::PlotLine("Q (Квадратурный)", time_Q.data(), VIEW_SAMPLES, 1.0, 0.0, spec_q);
+            ImPlot::PlotLine("I (Синфазный)", cfo_I.data(), VIEW_SAMPLES, 1.0, 0.0, spec_i);
+            ImPlot::PlotLine("Q (Квадратурный)", cfo_Q.data(), VIEW_SAMPLES, 1.0, 0.0, spec_q);
             ImPlot::PlotLine("Модуль |z|", time_Mag.data(), VIEW_SAMPLES, 1.0, 0.0, spec_m);
             ImPlot::EndPlot();
         }
